@@ -3,6 +3,31 @@
 'use strict';
 const SLOTS=['PG','SG','SF','PF','C'];
 const BAT=SLOTS.slice();
+const OFFENSE={
+ balanced:{name:'Balanced',description:'Mix drives, midrange and threes.'},
+ perimeter:{name:'Perimeter shooting',description:'Spacing, jump shots and open looks; favors passing and shooting.'},
+ threes:{name:'Three-point barrage',description:'High three-point volume; vulnerable to perimeter pressure.'},
+ inside:{name:'Attack the rim',description:'Post-ups, drives and offensive rebounds; vulnerable to rim protectors.'},
+ motion:{name:'Motion / ball movement',description:'Share the ball and find open teammates; counters double-teams.'},
+ isolation:{name:'Star isolation',description:'Feed your chosen star; vulnerable to traps.'},
+ transition:{name:'Fast break',description:'Extra possessions and rim attacks; rewards speed, stamina and ball handling.'}};
+const DEFENSE={
+ balanced:{name:'Balanced man-to-man',description:'Normal coverage at every position.'},
+ perimeter:{name:'Perimeter pressure',description:'Contest threes and midrange; leave more space inside.'},
+ rim:{name:'Rim protection',description:'Pack the paint and contest drives; concede more outside looks.'},
+ double:{name:'Double-team the star',description:'Send help to the chosen opponent; other shooters get open looks.'},
+ press:{name:'Full-court press',description:'Force turnovers; fatigue and open lanes if beaten.'},
+ zone:{name:'2–3 zone',description:'Protect the paint and rebounds; vulnerable to outside shooting.'}};
+const DEFAULT_TACTICS=Object.freeze({offense:'balanced',defense:'balanced',focus:'auto',target:'auto'});
+function validTactics(t){return !!t&&Object.prototype.hasOwnProperty.call(OFFENSE,t.offense)&&Object.prototype.hasOwnProperty.call(DEFENSE,t.defense)&&['auto',...SLOTS].includes(t.focus)&&['auto',...SLOTS].includes(t.target)}
+function setTactics(s,catalog,t){assert(validTactics(t),'Invalid tactics');const next=migrate(s);next.tactics={offense:t.offense,defense:t.defense,focus:t.focus,target:t.target};validate(next,catalog,false,true);return next}
+function opponentTactics(gym,stage=CHALLENGERS){
+ const spec=gym>=GYMS.length?LEAGUE[gym-GYMS.length]:GYMS[gym];if(!spec)return {...DEFAULT_TACTICS};
+ const themes={balanced:['balanced','balanced'],speed:['transition','press'],defense:['balanced','perimeter'],power:['threes','balanced'],pitch:['inside','rim'],history:['motion','zone'],legend:['isolation','double'],myth:['motion','double'],contact:['motion','perimeter']};
+ const names={'Detroit Pistons 2003–04':['balanced','rim'],'San Antonio Spurs 2013–14':['motion','balanced'],'Dallas Mavericks 2010–11':['perimeter','zone'],'Olympiacos 2012–13':['isolation','balanced'],'Panathinaikos 2010–11':['motion','rim'],'FC Barcelona 2009–10':['motion','perimeter'],'Argentina 2004':['motion','zone'],'Yugoslavia 1990':['perimeter','balanced'],'Boston Celtics 2007–08':['balanced','rim'],'Miami Heat 2012–13':['transition','press'],'Spain 2006':['inside','zone'],'Los Angeles Lakers 2000–01':['inside','rim'],'Golden State Warriors 2016–17':['threes','perimeter'],'Greece 1987':['isolation','zone'],'Real Madrid 2017–18':['motion','balanced'],'Boston Celtics 1985–86':['motion','rim'],'Los Angeles Lakers 1986–87':['transition','balanced'],'Chicago Bulls 1995–96':['isolation','perimeter'],'USA Dream Team 1992':['transition','double']};
+ const [offense,defense]=names[spec.name]||themes[spec.theme]||themes.balanced;
+ return {...DEFAULT_TACTICS,offense,defense,focus:spec.name==='Greece 1987'||spec.name==='Chicago Bulls 1995–96'?'SG':'auto'};
+}
 const RARITY=['Common','Uncommon','Rare','Hall Rare','Legendary','Mythical','GOAT'];
 const PRICES=[100,350,1500,8000,40000,100000];
 const FLOORS=[25,40,60,70,80,100,180],CHALLENGERS=3,STAGES=4;
@@ -83,7 +108,7 @@ function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+
 function stageCap(gym,stage){return Math.min(1800,Math.round(GYMS[gym].cap*.58)+gym*26)-[60,40,20,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
 function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0,instantFinals:true}}
-function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
+function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);if(next.tactics===undefined)next.tactics={...DEFAULT_TACTICS};if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -102,7 +127,7 @@ function trainedRating(v,b){return (v>100?v:b.brilliant?Math.max(120,v+30):clamp
 function attributes(f,b){return f.stats.map(v=>trainedRating(v,b))}
 function pitchStats(f,b){return f.pitch.map(v=>trainedRating(v,b))}
 function create(seed,catalog){
- const s={version:1,autoWager:null,estate:emptyEstate(),inventoryHistory:[],mergeNotices:[],autoMergeCount:0,noticeSeq:0,fusionReserve:Array(6).fill(false),idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0,shinyRewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,last:null,starter:true};
+ const s={version:1,tactics:{...DEFAULT_TACTICS},autoWager:null,estate:emptyEstate(),inventoryHistory:[],mergeNotices:[],autoMergeCount:0,noticeSeq:0,fusionReserve:Array(6).fill(false),idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0,shinyRewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,last:null,starter:true};
  const selected=new Set();let spent=0;
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),selected,300-spent,5,f=>f.rarity<6),f=drawForm(s,pool,0),b=grant(s,f);
@@ -122,7 +147,7 @@ function grant(s,f){const b={id:String(s.nextId++),form:f.id,shiny:f.rarity<6&&r
 function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  assert(s&&s.version===1&&Number.isInteger(s.rng)&&s.rng>=0&&s.rng<=4294967295,'Invalid save version or seed');
  assert(Number.isSafeInteger(s.bp)&&s.bp>=0&&Number.isInteger(s.wins)&&s.wins>=0&&Number.isInteger(s.losses)&&s.losses>=0,'Invalid progression');
- assert(Array.isArray(s.collection)&&Array.isArray(s.badges),'Invalid collection');
+ assert(Array.isArray(s.collection)&&Array.isArray(s.badges),'Invalid collection');assert(s.tactics===undefined||validTactics(s.tactics),'Invalid saved tactics');
  assert(new Set(s.badges).size===s.badges.length&&s.badges.every(i=>Number.isInteger(i)&&i>=0&&i<GYMS.length),'Invalid badges');
  assert(!s.gymProgress||(Array.isArray(s.gymProgress)&&s.gymProgress.length===GYMS.length&&s.gymProgress.every(x=>Number.isInteger(x)&&x>=0&&x<STAGES)),'Invalid gym progression');
  if(s.idle){const i=s.idle;assert(['off','highest','farm','single'].includes(i.mode)&&Number.isInteger(i.gym)&&i.gym>=0&&i.gym<GYMS.length&&['due','battles','wins','earned','elapsed'].every(k=>Number.isSafeInteger(i[k])&&i[k]>=0),'Invalid idle state')}
@@ -492,7 +517,7 @@ function fatiguedPositionPlayer(p,work){
  if(!penalty)return p;
  return {...p,contact:Math.max(1,p.contact-penalty),stats:p.stats.map((v,i)=>i===0?v:Math.max(1,v-penalty))};
 }
-function themeScore(f,theme){return theme==='contact'?f.contact:theme==='speed'?f.stats[5]:theme==='defense'?f.stats[2]:theme==='power'?f.stats[3]:theme==='pitch'?(f.pitch[1]):theme==='history'?f.rarity*15:theme==='legend'||theme==='myth'?f.rarity*20:50}
+function themeScore(f,theme){return theme==='contact'?f.contact:theme==='speed'?f.stats[5]:theme==='defense'?f.stats[2]:theme==='power'?f.pitch[3]:theme==='pitch'?(f.pitch[1]):theme==='history'?f.rarity*15:theme==='legend'||theme==='myth'?f.rarity*20:50}
 const opponentCache=new WeakMap();
 function opponent(s,catalog,gym,stage=CHALLENGERS){
  if(!opponentCache.has(catalog))opponentCache.set(catalog,new Map());const cache=opponentCache.get(catalog),key=gym+':'+stage;if(cache.has(key))return cache.get(key);
@@ -528,25 +553,65 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  }
  cache.set(key,out);return out;
 }
-function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={}){
- const teams=[{...away},{...home}],score=[0,0],shots=[0,0],logs=[],participants=new Set(),substitutions=[],entered=new Set(SLOTS.map(k=>home[k].person));let minutes=48;
+function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactics=DEFAULT_TACTICS){
+ const teams=[{...away},{...home}],tactics=[awayTactics,s.tactics||DEFAULT_TACTICS],score=[0,0],shots=[0,0],logs=[],participants=new Set(),substitutions=[],entered=new Set(SLOTS.map(k=>home[k].person));let minutes=48;
+ const stats=[0,1].map(()=>({rim:0,mid:0,three:0,rimMade:0,midMade:0,threeMade:0,turnovers:0,offRebounds:0,blocks:0,doubles:0,assists:0,freeThrows:0,byPlayer:{}}));
  const emit=(m,msg)=>logs.push(m+"' · "+msg+" · "+score[0]+"–"+score[1]);
+ const average=(team,fn)=>SLOTS.reduce((a,k)=>a+fn(team[k]),0)/5;
+ const threat=p=>.48*p.stats[1]+.25*p.stats[3]+.27*p.pitch[3];
+ const starSlot=(team,selection)=>selection!=='auto'?selection:SLOTS.reduce((a,b)=>threat(team[b])>threat(team[a])?b:a);
+ let focus=tactics.map((t,i)=>starSlot(teams[i],t.focus)),targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target));
+ const fresh=[Object.fromEntries(SLOTS.map(k=>[k,0])),Object.fromEntries(SLOTS.map(k=>[k,0]))];
+ function fatigue(side,k,m){const p=teams[side][k],t=tactics[side],work=(m-fresh[side][k])*(1+(t.offense==='transition'?.16:0)+(t.defense==='press'?.22:0));return Math.max(0,work-14-p.stats[0]*.26)*.55}
  for(const p of Object.values(home))if(p.owned)participants.add(p.owned);
+ emit(0,'You: '+OFFENSE[tactics[1].offense].name+' / '+DEFENSE[tactics[1].defense].name+'; opponent: '+OFFENSE[tactics[0].offense].name+' / '+DEFENSE[tactics[0].defense].name);
+ for(const side of [0,1])if(tactics[side].defense==='double')emit(0,(side===1?'Your':'Opponent')+' double-team targets '+teams[1-side][targets[side]].name);
+ const shotMix={balanced:[.45,.30,.25],perimeter:[.18,.43,.39],threes:[.15,.12,.73],inside:[.73,.19,.08],motion:[.43,.22,.35],isolation:[.42,.34,.24],transition:[.64,.15,.21]};
+ function possession(side,m){
+  const own=teams[side],opp=teams[1-side],o=tactics[side].offense,d=tactics[1-side].defense,T=stats[side],D=stats[1-side],target=targets[1-side];
+  const passing=average(own,p=>p.stats[4]),handling=average(own,p=>p.pitch[2]),speed=average(own,p=>p.stats[5]),oppSpeed=average(opp,p=>p.stats[5]),perimeter=average(opp,p=>p.stats[2]),rim=.43*opp.C.pitch[1]+.30*opp.PF.pitch[1]+.27*average(opp,p=>p.pitch[1]);
+  let turnover=.115+(perimeter-passing)*.0009+(60-handling)*.00065;
+  if(d==='press')turnover+=.055+(oppSpeed-handling)*.0012;
+  if(o==='transition')turnover+=.022+(60-speed)*.0006;
+  if(o==='motion')turnover-=.018+(passing-60)*.00045;
+  let k=weightedPick(s,SLOTS,k=>{const p=own[k];let w=Math.max(8,threat(p));if(o==='threes'||o==='perimeter')w*=Math.max(.15,p.pitch[3]/70)**2;if(o==='inside')w*=Math.max(.3,p.stats[3]/70)**2*(k==='PF'||k==='C'?1.5:1);if(o==='isolation')w*=k===focus[side]?5:.62;if(o==='motion')w=.5*w+35;if(o==='transition')w*=Math.max(.25,p.stats[5]/70);return w});
+  let p=own[k],trapped=d==='double'&&k===target,open=d==='double'&&!trapped;
+  if(trapped){D.doubles++;turnover+=.045;if(random(s)<clamp(.24+passing*.0035+(o==='motion'?.13:o==='isolation'?-.085:0),.12,.83)){
+    k=weightedPick(s,SLOTS.filter(x=>x!==target),x=>Math.max(8,own[x].pitch[3]+own[x].stats[3]));p=own[k];open=true;trapped=false;turnover-=.025;
+    if(D.doubles%8===1)emit(m,'Double-team beaten: '+p.name+' gets an open look');
+  }}
+  if(random(s)<clamp(turnover,.025,.32)){T.turnovers++;return}
+  const [rw,mw,tw]=shotMix[o],weights=[rw*Math.max(.2,p.stats[3]/70),mw*Math.max(.25,p.stats[1]/70),tw*Math.max(.055,p.pitch[3]/70)**1.5];
+  const type=weightedPick(s,[0,1,2],i=>weights[i]),key=['rim','mid','three'][type],matchup=opp[k],tired=fatigue(side,k,m);
+  let contest=(type===0?.55*rim+.45*matchup.stats[2]:.50*perimeter+.50*matchup.stats[2])-fatigue(1-side,k,m)*.45;
+  if(d==='rim')contest+=type===0?19:type===2?-13:-5;
+  if(d==='perimeter')contest+=type===0?-12:type===2?18:13;
+  if(d==='zone')contest+=type===0?15:type===1?4:-10;
+  if(d==='press')contest-=type===0?8:4;
+  if(trapped)contest+=26;if(open)contest-=14;
+  const skill=type===0?p.stats[3]:type===1?p.stats[1]:p.pitch[3];
+  let chance=[.55,.43,.34][type]+(skill-65)*[.0044,.0042,.0048][type]-(contest-65)*.0033-tired*.0022;
+  if(o==='motion')chance+=.014+(passing-55)*.0007;
+  if(o==='isolation'&&k===focus[side])chance+=.012;
+  if(o==='transition'&&type===0)chance+=.018+(speed-oppSpeed)*.0013;
+  if(o==='perimeter'&&type!==0)chance+=.012+(passing-55)*.00045;
+  if(o==='inside'&&type===0)chance+=.012;
+  if(o==='threes'&&type===2)chance+=.012;
+  if(type===0&&(d==='rim'||d==='zone')&&random(s)<clamp((rim-30)*.0011,.005,.12)){D.blocks++;chance=0}
+  shots[side]++;T[key]++;const line=T.byPlayer[p.person]||(T.byPlayer[p.person]={name:p.name,attempts:0,points:0});line.attempts++;
+  function points(n){score[side]+=n;line.points+=n}
+  if(random(s)<(chance===0?0:clamp(chance,.08,.84))){T[key+'Made']++;points(type===2?3:2);if(o==='motion'||open||random(s)<.45)T.assists++;if(shots[side]%6===0||m>46)emit(m,p.name+(type===2?' hits a three!':type===0?' finishes at the rim!':' hits a jumper!'))}
+  else if(type===0&&chance!==0&&random(s)<.15){for(let i=0;i<2;i++)if(random(s)<clamp(p.contact/100,.18,.98)){points(1);T.freeThrows++}}
+  else {const reb=average(own,x=>x.pitch[0]),defReb=average(opp,x=>x.pitch[0]);if(random(s)<clamp(.21+(reb-defReb)*.003+(o==='inside'?.06:0)-(d==='zone'?.035:0),.05,.48)){T.offRebounds++;if(random(s)<.43){points(2);T.rim++;T.rimMade++;shots[side]++;line.attempts++}}}
+ }
  function phase(m){
-  if(m===24)for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&positionAbility(b)+8>=positionAbility(p)-4){teams[1][k]=b;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}
-  for(const side of [0,1]){
-   const own=teams[side],opp=teams[1-side],p=weightedPick(s,Object.values(own),x=>Math.max(10,x.stats[1])),d=opp[p.role]||opp.SF,passing=Object.values(own).reduce((a,x)=>a+x.stats[4],0)/5,defense=Object.values(opp).reduce((a,x)=>a+x.stats[2],0)/5;
-   if(random(s)<clamp(.12+(defense-passing)*.001,.04,.22))continue;
-   const three=random(s)<clamp(.15+(p.pitch[3]-35)*.004,.08,.54),shooting=three?p.pitch[3]:p.stats[3],chance=clamp((three?.35:.51)+(shooting-defense)*.0025+(p.stats[1]-d.stats[2])*.001-Math.max(0,m-20-p.stats[0]*.2)*.0005,.14,.83);
-   shots[side]++;if(random(s)<chance){score[side]+=three?3:2;if(shots[side]%5===0||m>46)emit(m,p.name+(three?' hits a three!':' scores!'))}
-   else if(random(s)<.12){for(let i=0;i<2;i++)if(random(s)<clamp(p.contact/100,.25,.97))score[side]++}
-   else if(random(s)<clamp(.15+(p.pitch[0]-defense)*.002,.08,.35)&&random(s)<.45)score[side]+=2;
-  }
+  if(m===24){for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&positionAbility(b)+8>=positionAbility(p)-4){teams[1][k]=b;fresh[1][k]=m;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}focus=tactics.map((t,i)=>starSlot(teams[i],t.focus));targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target))}
+  for(const side of [0,1]){possession(side,m);if(tactics[side].offense==='transition'&&random(s)<.065)possession(side,m)}
  }
  for(let q=1;q<=96;q++){phase(q/2);if(q%24===0)emit(q/2,'End of quarter '+q/24)}
  const bonus=Number.isInteger(s.flickBonus)?clamp(s.flickBonus,0,5):0;delete s.flickBonus;if(bonus){score[1]+=bonus;emit(48,'Flick challenge: +'+bonus+' free throws')}
  if(score[0]===score[1]&&maxInnings>9){for(let ot=0;ot<5&&score[0]===score[1];ot++){minutes+=5;for(let n=0;n<10;n++)phase(minutes-5+n/2);emit(minutes,'Overtime '+(ot+1))}if(score[0]===score[1])score[random(s)<.5?0:1]++}
- emit(minutes,'Final buzzer');return {away:score[0],home:score[1],minutes,penalties:null,shots,logs,participants:[...participants],substitutions,won:score[1]>score[0],draw:score[0]===score[1]};
+ emit(minutes,'Final buzzer');return {away:score[0],home:score[1],minutes,penalties:null,shots,logs,participants:[...participants],substitutions,tactics:{home:{...tactics[1]},away:{...tactics[0]}},boxScore:{away:stats[0],home:stats[1]},won:score[1]>score[0],draw:score[0]===score[1]};
 }
 function gymPool(catalog,gym){return catalog.filter(f=>f.rarity<6)}
 function recordGymResult(next,catalog,gym,result,stage,teamCost){
@@ -568,7 +633,7 @@ function resolveGym(s,catalog,gym,batch){
  assert(Number.isInteger(gym)&&gym>=0&&gym<GYMS.length,'Unknown gym');
  assert(gym===0||s.badges.includes(gym-1),'Defeat the previous gym first');const teamCost=batch?batch.teamCost:validate(s,catalog);
  const next=batch?s:migrate(s),stage=gymStage(next,gym),{ours,bench}=batchRoster(next,catalog,batch),theirs=opponent(next,catalog,gym,stage);
- const result=play(next,ours,theirs,[BAT,next.order],18,bench),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);awardXP(next,result,batch);
+ const result=play(next,ours,theirs,[BAT,next.order],18,bench,opponentTactics(gym,stage)),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);awardXP(next,result,batch);
  next.last={...result,gym,stage,...progression,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastGym=clone(next.last);
  
@@ -662,7 +727,7 @@ function resolveDefense(s,catalog,batch){
  const next=batch?s:migrate(s),e=next.estate;assert(e.level&&e.defending,'Gym defense inactive');if(!batch)validate(next,catalog);
  // A rotating set of actual AI rosters from advanced gyms and League champions.
  const ceiling=Math.min(GYMS.length+LEAGUE.length-1,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
- const theirs=opponent(next,catalog,g,stage),{ours,bench}=batchRoster(next,catalog,batch),result=play(next,ours,theirs,[BAT,next.order],9,bench);
+ const theirs=opponent(next,catalog,g,stage),{ours,bench}=batchRoster(next,catalog,batch),result=play(next,ours,theirs,[BAT,next.order],9,bench,opponentTactics(g,stage));
  awardXP(next,result,batch);e.defenses++;if(result.won)e.wins++;else if(result.draw)e.draws++;else e.losses++;
  const reward=(result.won?100:result.draw?50:25)*e.level;e.earned+=reward;next.bp+=reward;
  next.lastDefense={...result,estate:true,gym:g<GYMS.length?g:GYMS.length-1,challenger:g<GYMS.length?GYMS[g].name:LEAGUE[g-GYMS.length].name,reward,prize:null};
@@ -749,7 +814,7 @@ function resolveLeague(s,catalog,automatic,batch){
  assert(automatic?next.leagueIdle.active&&next.league.wins>=LEAGUE_AUTO_WINS:!next.leagueIdle.active,'Stop League auto-challenge before a manual match');
  assert(next.league.rewardedTitles===next.league.titles&&next.league.shinyRewardedTitles===next.league.titles,'Claim pending title rewards first');
  const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),{ours,bench}=batchRoster(next,catalog,batch);
- const result=play(next,ours,theirs,[BAT,next.order],18,bench);awardXP(next,result,batch);let reward=leagueReward(stage,result),title=false,prizes=[];
+ const result=play(next,ours,theirs,[BAT,next.order],18,bench,opponentTactics(GYMS.length+stage));awardXP(next,result,batch);let reward=leagueReward(stage,result),title=false,prizes=[];
  if(result.won){
   next.wins++;next.league.wins++;
   if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=15000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
@@ -841,13 +906,13 @@ function wager(s,catalog,id,flickBonus=0){
  assert(s.badges.length>=4,'Wager battles unlock after four gyms');
  const b=wagerCandidates(s,catalog).find(x=>x.id===id);assert(b,'Wager requires a spare and comparable replacement; active roster protected');
  validate(s,catalog);const next=migrate(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),ours=team(next,catalog),theirs=opponent(next,catalog,gym);
- assert(Number.isInteger(flickBonus)&&flickBonus>=0&&flickBonus<=5,'Invalid free throw bonus');next.flickBonus=flickBonus;const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog,id));awardXP(next,result);let prize=null;
+ assert(Number.isInteger(flickBonus)&&flickBonus>=0&&flickBonus<=5,'Invalid free throw bonus');next.flickBonus=flickBonus;const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog,id),opponentTactics(gym));awardXP(next,result);let prize=null;
  if(result.won){next.wins++;prize=wagerPrize(next,catalog,f)}
  else if(!result.draw){next.losses++;next.collection=next.collection.filter(x=>x.id!==id)}
  next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,stakeTier:f.rarity,upgraded:!!prize&&index(catalog).get(prize.form).rarity>f.rarity,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastWager=clone(next.last);
  validate(next,catalog);return next;
 }
-const api={leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
+const api={OFFENSE,DEFENSE,DEFAULT_TACTICS,setTactics,opponentTactics,leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
 if(typeof module!=='undefined')module.exports=api;root.BasketMon=api;
 })(globalThis);
