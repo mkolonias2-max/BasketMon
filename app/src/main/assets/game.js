@@ -541,8 +541,10 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  // Later opponents use trained and upgraded variants, paying the same roster costs as players.
  if(gym>=ORIGINAL_GYMS){
   const leagueStage=gym-GYMS.length,advanced=leagueStage>=0,rank=advanced?leagueStage: gym-ORIGINAL_GYMS;
-  const training=advanced?Math.min(10,5+Math.floor(rank/2)):Math.floor((rank*4+stage)/9);
-  let brilliant=advanced?Math.max(0,Math.floor((rank-3)/2)):0,shiny=advanced?Math.min(5,5+rank):Math.floor((rank*4+stage)/8);
+  // The Dream Team is already five Mythicals; stacking Brilliant and maximum training made it effectively unbeatable.
+  const dreamTeam=advanced&&spec.name==='USA Dream Team 1992';
+  const training=dreamTeam?0:advanced?Math.min(10,5+Math.floor(rank/2)):Math.floor((rank*4+stage)/9);
+  let brilliant=dreamTeam?0:advanced?Math.max(0,Math.floor((rank-3)/2)):0,shiny=dreamTeam?0:advanced?Math.min(5,5+rank):Math.floor((rank*4+stage)/8);
   const ordered=SLOTS.slice().sort((a,b)=>out[b].rarity-out[a].rarity||strength(out[b])-strength(out[a]));
   for(const slot of ordered){
    const f=out[slot],b={shiny:false,brilliant:false,xp:xpForLevel(training?training*100:1)};

@@ -3,3 +3,6 @@ Offline Android basketball collectible idle game, adapted from FootMon. Five sta
 
 ## Tactical game plans (v0.1.1)
 Seven offensive styles and six defensive schemes can be independently selected in Lineup. Isolation and double-team targets can be chosen by position or automatically by scoring threat. Plans apply to all simulated matches, including offline wagers, gym defense and league automation. Historical opponents have distinct tactical identities. Match results include shooting splits, turnovers, rebounds, blocks, double-team counts and player scoring. Specialist ratings are provisional game estimates; existing card IDs and costs are unchanged.
+
+## v0.1.2 — Dream Team balance
+USA Dream Team 1992 fields five normal Mythicals with no automatic Shiny, Brilliant or training upgrades. Historical lineup and tactics unchanged, as are collectible card variants and other opponents. Regression test checks a competitive win rate against an ordinary Mythical lineup.
