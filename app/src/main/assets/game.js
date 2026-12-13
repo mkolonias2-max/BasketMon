@@ -108,7 +108,30 @@ function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+
 function stageCap(gym,stage){return Math.min(1800,Math.round(GYMS[gym].cap*.58)+gym*26)-[60,40,20,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
 function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0,instantFinals:true}}
-function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);if(next.tactics===undefined)next.tactics={...DEFAULT_TACTICS};if(next.autoMatchup===undefined)next.autoMatchup=true;if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
+// v0.1.3: one-for-one catalog replacements. Keep owned IDs, XP, variants and lineup slots intact.
+const LEGACY_FORM_REPLACEMENTS=Object.freeze({"diana-taurasi-0":"gail-goodrich-0","maya-moore-0":"adrian-dantley-0","lauren-jackson-0":"spencer-haywood-0","candace-parker-0":"dave-debusschere-0","lisa-leslie-0":"bob-mcadoo-0","sue-bird-0":"terrell-brandon-0","cheryl-miller-0":"marques-johnson-0"});
+const LEGACY_NAME_REPLACEMENTS=Object.freeze({"Diana Taurasi":"Gail Goodrich","Maya Moore":"Adrian Dantley","Lauren Jackson":"Spencer Haywood","Candace Parker":"Dave DeBusschere","Lisa Leslie":"Bob McAdoo","Sue Bird":"Terrell Brandon","Cheryl Miller":"Marques Johnson"});
+function migrateMenCatalog(next){
+ for(const list of [next.collection,next.mergeNotices,next.inventoryHistory]){
+  if(!Array.isArray(list))continue;
+  for(const entry of list)if(entry&&Object.hasOwn(LEGACY_FORM_REPLACEMENTS,entry.form))entry.form=LEGACY_FORM_REPLACEMENTS[entry.form];
+ }
+ if(next.menCatalogRevision===1)return;
+ // Cached match reports may include old names as text or box-score keys.
+ const rewrite=value=>{
+  if(typeof value==='string'){
+   if(Object.hasOwn(LEGACY_FORM_REPLACEMENTS,value))return LEGACY_FORM_REPLACEMENTS[value];
+   for(const [oldName,newName] of Object.entries(LEGACY_NAME_REPLACEMENTS))value=value.split(oldName).join(newName);
+   return value;
+  }
+  if(Array.isArray(value))return value.map(rewrite);
+  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[rewrite(k),rewrite(v)]));
+  return value;
+ };
+ for(const key of ['last','lastGym','lastLeague','lastWager','lastDefense'])if(next[key])next[key]=rewrite(next[key]);
+ next.menCatalogRevision=1;
+}
+function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);migrateMenCatalog(next);if(next.tactics===undefined)next.tactics={...DEFAULT_TACTICS};if(next.autoMatchup===undefined)next.autoMatchup=true;if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
