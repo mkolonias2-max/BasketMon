@@ -121,6 +121,7 @@ function reviewFusion(tier){
  modal('<h1>Confirm Shiny fusion</h1><p class="danger">These '+copies.length+' bobbleheads will be permanently consumed. The new random '+(tier===5?'Brilliant Mythical':'Shiny '+esc(M.RARITY[tier+1]))+' starts at level 1.</p>'+copies.map(b=>'<p>'+esc(form(b).name)+' '+form(b).year+' · '+esc(variantName(b))+' · Lv '+M.levelOf(b)+'</p>').join('')+(p.slot?'<p>Replaces active '+esc(p.slot)+' with a legal same-position reward.</p>':'')+button('fusion-confirm','Confirm permanent fusion','','primary'));
 }
 function showMergeNotice(){
+ if(document.querySelector('#manual-wager-flick[open]'))return;
  const n=state?.mergeNotices?.[0],existing=document.getElementById('merge-alert');
  if(!n){existing?.remove();return}
  if(existing?.dataset.seq===String(n.seq))return;
@@ -194,8 +195,8 @@ function wagers(){
   const f=form(b);if(f.rarity!==previous){rows+='<h2 class="wager-tier">'+wagerRarity({...b,shiny:false})+'</h2>';previous=f.rarity}
   rows+='<div class="wager-entry"><button type="button" class="wager-player '+(b.id===wagerSelected?'selected':'')+'" data-action="wager-select" '+attrs(b)+' aria-pressed="'+(b.id===wagerSelected)+'"><span class="wager-player-info"><strong>'+esc(f.name)+' · '+f.year+'</strong><span class="muted">'+esc(f.pos.join('/'))+' · Lv '+M.levelOf(b)+' · Cost '+M.cost(f,b)+'</span><span class="muted">'+Math.round(M.WAGER_UPGRADE[f.rarity]*100)+'% tier upgrade on win</span></span>'+wagerRarity(b)+'</button>'+wagerProfile(b)+'</div>';
  }
- const autoPanel='<div class="panel"><h2>Automatic wagers</h2><p class="muted">Choose a rarity and wager one ordinary duplicate every '+(M.AUTO_WAGER_MS/1000)+' seconds until stopped or exhausted. All rewards, including Shinies, are silent. Runs offline for up to 24 hours; elapsed wagers settle on return.</p><div class="slots">'+M.RARITY.slice(0,6).map((name,tier)=>'<div class="slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-auto-start','Auto wager','data-tier="'+tier+'" '+(!randomPools[tier].length||autoWager?.active?'disabled':''),'primary')+'</div>').join('')+'</div>'+(autoWager?autoWagerStatus():'')+'</div>';
- const randomPanel='<div class="panel"><h2>Wager random duplicate</h2><p class="muted">Choose a rarity. One eligible ordinary duplicate is selected at random. Shinies and Brilliant Mythicals are excluded. Review the exact stake before confirming.</p><div class="slots">'+M.RARITY.slice(0,6).map((name,tier)=>'<div class="slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-random','Wager random','data-tier="'+tier+'" '+(randomPools[tier].length?'':'disabled'))+'</div>').join('')+'</div></div>';
+ const autoPanel='<div class="panel"><h2>Automatic wagers</h2><p class="muted">Choose a rarity and wager one ordinary duplicate every '+(M.AUTO_WAGER_MS/1000)+' seconds until stopped or exhausted. All rewards, including Shinies, are silent. Runs offline for up to 24 hours; elapsed wagers settle on return.</p><div class="slots">'+M.RARITY.slice(0,6).map((name,tier)=>'<div class="slot wager-rarity-slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-auto-start','Auto wager','data-tier="'+tier+'" '+(!randomPools[tier].length||autoWager?.active?'disabled':''),'primary')+'</div>').join('')+'</div>'+(autoWager?autoWagerStatus():'')+'</div>';
+ const randomPanel='<div class="panel"><h2>Wager random duplicate</h2><p class="muted">Choose a rarity. One eligible ordinary duplicate is selected at random. Shinies and Brilliant Mythicals are excluded. Review the exact stake before confirming.</p><div class="slots">'+M.RARITY.slice(0,6).map((name,tier)=>'<div class="slot wager-rarity-slot"><span class="rarity r'+tier+'">'+esc(name)+'</span><span class="muted">'+randomPools[tier].length+' eligible</span>'+button('wager-random','Wager random','data-tier="'+tier+'" '+(randomPools[tier].length?'':'disabled'))+'</div>').join('')+'</div></div>';
  app.innerHTML='<h1>Wager battles</h1><p class="danger">A loss permanently removes the selected spare bobblehead. Your active lineup is protected. A win grants a position-compatible bobblehead, with a 15–30% chance of one higher rarity (except Mythical). Gym and League automation continue. Draws transfer nothing.</p>'+(state.badges.length>=4?autoPanel+randomPanel:'')+'<label class="reserve-filter"><input type="checkbox" id="wager-duplicates-only" '+(wagerDuplicatesOnly?'checked':'')+'> Display only duplicates</label>'+(state.badges.length<4?'<div class="panel">Unlock after four gym badges.</div>':!pool.length?'<div class="panel">'+(wagerDuplicatesOnly?'No eligible duplicate bobbleheads. Uncheck the filter to see other eligible stakes.':'Collect more comparable replacements before wagering.')+'</div>':'<div class="panel"><h2>Selected stake</h2>'+(selected?wagerRarity(selected)+'<p>'+esc(form(selected).name)+' '+form(selected).year+' · Lv '+M.levelOf(selected)+'</p>'+wagerProfile(selected)+' ':'<p class="muted">Tap a bobblehead below to choose your stake, or View profile to inspect it without selecting it.</p>')+button('wager','Confirm wager',selected?'':'disabled','primary')+'</div><p class="muted">'+pool.length+' eligible bobbleheads · highest rarity first, then highest cost</p>'+pager+'<div class="wager-list">'+rows+'</div>'+pager);
 }
 document.addEventListener('change',ev=>{
@@ -267,6 +268,9 @@ function updateIdleStatus(){
 }
 function pump(){
  if(!state||pumpBusy)return;
+ // A confirmed stake must not be consumed by auto wagers or merges mid-challenge.
+ // Deadlines remain intact; elapsed automation settles immediately after the dialog closes.
+ if(document.querySelector('#manual-wager-flick[open]')){updateIdleStatus();return;}
  pumpBusy=true;
  try{
   const before=state.idle.mode,now=Date.now(),started=performance.now();
@@ -328,7 +332,7 @@ document.addEventListener('click',ev=>{
   }
  }
  else if(a==='sell'){const x=owned(id);if(!x)throw Error('Bobblehead no longer owned');const amount=M.sellPrice(form(x),x);if(confirm('Permanently sell '+form(x).name+' '+form(x).year+' (level '+M.levelOf(x)+') for '+money(amount)+' BP?')){const r=M.sellBobblehead(state,C,id);save(r.state);document.querySelector('dialog')?.remove();render();notify('Sold for '+money(r.amount)+' BP')}}
- else if(a==='close')document.querySelector('dialog')?.remove();
+ else if(a==='close'){const d=document.querySelector('dialog[open]');const flick=d?.id==='manual-wager-flick';d?.remove();if(flick)setTimeout(pump,0)}
  else if(a==='rebalance'){if(confirm('Rebuild an affordable lineup, keeping every owned bobblehead? If necessary, basic Common replacements will be added once.')){save(M.restartIdle(M.rebalanceLegacy(state,C),Date.now()));render();notify('Lineup rebalanced. Collection preserved.')}}
  else if(a==='toggle-matchup'){save(M.setAutoMatchup(state,C,state.autoMatchup===false));render();notify(state.autoMatchup?'Automatic matchups enabled':'Manual lineup enabled')}
   else if(a==='save-tactics'){save(M.setTactics(state,C,tacticsDraft||readTacticsDraft()));tacticsDraft=null;render();notify('Game plan saved')}
@@ -364,7 +368,7 @@ document.addEventListener('click',ev=>{
  else if(a==='wager-repeat'){
   const plan=M.repeatWagerPlan(state,C);
   if(!plan)throw Error('No eligible duplicate of this rarity remains');
-  startFlick(plan.id,bonus=>{save(M.repeatWager(state,C,plan.id,bonus));finishWager()});
+  startFlick(plan.id,bonus=>{save(M.repeatWager(state,C,plan.id,bonus,plan.tier));finishWager()});
  }
  else if(a==='wager-random'){
   const tier=Number(b.dataset.tier),plan=M.randomWagerPlan(state,C,tier);
@@ -383,13 +387,15 @@ function startFlick(id,complete){
  const b=owned(id);if(!b)throw Error('Stake unavailable');const rating=M.trainedRating(form(b).contact,b);let shots=0,made=0,start=null,busy=false;
  modal('<h1>Free-throw challenge</h1><p>Flick the ball upward toward the rim. Five shots; each make adds one point to your wager score.</p><div id="flick-court" class="flick-court"><div class="flick-backboard"></div><div class="flick-hoop"></div><div id="flick-ball" class="flick-ball" aria-label="Basketball, swipe upward">🏀</div></div><p id="flick-result">0 / 5 · 0 made</p><p class="muted">Shooter free throws: '+rating+'</p>');
  const court=document.getElementById('flick-court'),ball=document.getElementById('flick-ball'),result=document.getElementById('flick-result'),dialog=court.closest('dialog');
+ dialog.id='manual-wager-flick';
+ dialog.addEventListener('cancel',()=>setTimeout(pump,0));
  ball.addEventListener('pointerdown',e=>{if(busy)return;e.preventDefault();start={x:e.clientX,y:e.clientY,t:performance.now()};ball.setPointerCapture(e.pointerId)});
  ball.addEventListener('pointercancel',()=>{start=null});
  ball.addEventListener('pointerup',e=>{if(!start||busy)return;e.preventDefault();const dy=start.y-e.clientY,dx=e.clientX-start.x,dt=Math.max(45,performance.now()-start.t);start=null;if(dy<22)return;
  const h=court.clientHeight,velocity=dy/dt,angle=Math.abs(dx)/dy,tolerance=.12+Math.min(140,rating)/500,good=angle<tolerance&&velocity>.28&&velocity<2.8&&dy>h*.16;
  busy=true;shots++;if(good)made++;ball.style.transition='transform .42s ease-out';ball.style.transform='translate('+Math.max(-110,Math.min(110,dx*1.7))+'px,-'+Math.round(h*.66)+'px) scale(.5)';
  result.textContent=(good?'Swish!':'Miss!')+' · '+shots+' / 5 · '+made+' made';
- setTimeout(()=>{if(!dialog.isConnected)return;ball.style.transition='none';ball.style.transform='';busy=false;if(shots===5){busy=true;ball.style.pointerEvents='none';result.textContent=made+' / 5 made · +'+made+' points';const go=document.createElement('button');go.className='primary';go.textContent='Play wager';go.onclick=()=>{try{dialog.remove();complete(made)}catch(e){notify(e.message)}};dialog.append(go)}},450);
+ setTimeout(()=>{if(!dialog.isConnected)return;ball.style.transition='none';ball.style.transform='';busy=false;if(shots===5){busy=true;ball.style.pointerEvents='none';result.textContent=made+' / 5 made · +'+made+' points';const go=document.createElement('button');go.className='primary';go.textContent='Play wager';go.onclick=()=>{if(!dialog.isConnected||!dialog.open)return;go.disabled=true;try{dialog.remove();complete(made)}catch(e){notify(e.message)}finally{setTimeout(pump,0)}};dialog.append(go)}},450);
  });
 }
 

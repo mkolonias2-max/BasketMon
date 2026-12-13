@@ -23,3 +23,16 @@ test('men-only catalog replacement migrates existing saves without loss',()=>{
  assert.equal(migrated.mergeNotices[0].form,f.id);assert.equal(migrated.inventoryHistory[0].form,f.id);assert.equal(migrated.lastGym.opponent.PG.name,'Gail Goodrich');assert.equal(migrated.lastGym.boxScore.home.byPlayer['Gail Goodrich'].points,20);
  M.validate(migrated,C);assert.deepEqual(M.migrate(migrated),migrated);
 });
+
+test('confirmed random and repeat wager use exact stake even after RNG changes',()=>{
+ let s=M.create(123,C);s.wins=10000;s.badges=[0,1,2,3];
+ const f=C.find(x=>x.rarity===0&&x.pos.includes('PG'));for(let i=0;i<8;i++)s.collection.push({id:String(s.nextId++),form:f.id,shiny:false,xp:0});
+ const plan=M.randomWagerPlan(s,C,0);assert.ok(plan);let changed={...s,rng:(s.rng+1)>>>0};
+ for(let n=0;n<100&&M.randomWagerPlan(changed,C,0).id===plan.id;n++)changed={...changed,rng:(changed.rng+1)>>>0};
+ assert.notEqual(M.randomWagerPlan(changed,C,0).id,plan.id);
+ const result=M.randomWager(changed,C,0,plan.id,5);assert.equal(result.lastWager.wager,plan.id);assert.equal(result.lastWager.stakeTier,0);
+ const repeatState={...changed,lastWager:{wager:'999999',lost:true,stakeTier:0}};const repeated=M.repeatWager(repeatState,C,plan.id,3,0);assert.equal(repeated.lastWager.wager,plan.id);
+ const invalid={...changed,collection:changed.collection.map(b=>b.id===plan.id?{...b,shiny:true}:b)};assert.throws(()=>M.randomWager(invalid,C,0,plan.id),/no longer eligible/);
+ assert.throws(()=>M.randomWager(changed,C,1,plan.id),/no longer eligible/);
+ assert.throws(()=>M.randomWager(changed,C,0,changed.lineup.PG),/no longer eligible/);
+});

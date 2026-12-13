@@ -958,16 +958,20 @@ function repeatWagerPlan(s,catalog,previous=s.lastWager){
  return randomWagerPlan(s,catalog,tier);
 }
 function randomWager(s,catalog,tier,expectedId,bonus=0){
- const plan=randomWagerPlan(s,catalog,tier);
- assert(plan,'No eligible duplicate of this rarity remains');
- assert(plan.id===expectedId,'Random stake changed; review it again');
- return wager({...s,rng:plan.rng},catalog,plan.id,bonus);
+ assert(Number.isInteger(tier)&&tier>=0&&tier<6,'Invalid wager tier');
+ const pool=randomWagerPools(s,catalog)[tier];
+ // The preview already chose the card. Do not select another card after free throws.
+ assert(pool.some(b=>b.id===expectedId),'Confirmed stake is no longer eligible');
+ const rng={rng:s.rng};random(rng);
+ return wager({...s,rng:rng.rng},catalog,expectedId,bonus);
 }
-function repeatWager(s,catalog,expectedId,bonus=0){
- const plan=repeatWagerPlan(s,catalog);
- assert(plan,'No eligible duplicate of the original rarity remains');
- assert(plan.id===expectedId,'Repeat stake changed; review it again');
- return wager({...s,rng:plan.rng},catalog,plan.id,bonus);
+function repeatWager(s,catalog,expectedId,bonus=0,confirmedTier=s.lastWager?.stakeTier){
+ assert(Number.isInteger(confirmedTier)&&confirmedTier>=0&&confirmedTier<6,'Invalid wager tier');
+ const previous=s.lastWager;
+ if(previous&&!previous.lost&&previous.wager===expectedId&&previous.stakeTier===confirmedTier&&wagerCandidates(s,catalog).some(b=>b.id===expectedId&&index(catalog).get(b.form).rarity===confirmedTier)){
+  return wager(s,catalog,expectedId,bonus);
+ }
+ return randomWager(s,catalog,confirmedTier,expectedId,bonus);
 }
 // Saved scheduler: one wager per 10-second deadline, online or on return.
 const AUTO_WAGER_MS=10000;

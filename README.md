@@ -11,3 +11,6 @@ Opponent-aware lineups are enabled by default and can be disabled from Lineup. E
 
 ## v0.1.3 — Men's basketball catalog
 Seven cards replaced one-for-one with NBA legends. The existing save and backup import migration preserves all owned instance IDs, rarity, shiny/brilliant variants, training XP, positions, lineup assignments and ratings. Pack odds and collection size are unchanged.
+
+## v0.1.4 — Manual wager confirmation
+Random and repeat wagers retain the exact confirmed stake through the free-throw challenge. Automatic processing is deferred while the challenge dialog is open, then catches up using unchanged deadlines. Rarity and eligible-count labels no longer overlap in wager rows.
