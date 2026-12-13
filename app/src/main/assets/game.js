@@ -57,7 +57,7 @@ const GYMS=[
  {name:'Celestial Gym',theme:'myth',cap:1490,reward:5,firstBP:7500}
 ];
 const RUN_SECONDS=[25,27,29,31,34,36,38,40,42,44,46,48,50,52,54,56,58,60,62,64];
-const ORIGINAL_GYMS=8,BASE_MAX_ALLOWANCE=1800,MAX_ALLOWANCE=1800,ALLOWANCE_TITLES=0;
+const ORIGINAL_GYMS=8,BASE_MAX_ALLOWANCE=2000,MAX_ALLOWANCE=2000,ALLOWANCE_TITLES=0;
 const LEAGUE_AUTO_WINS=20, LEAGUE_BATTLE_MS=10000;
 const TITLE_INTERVALS=[1,3,7,14,28,84],LEGACY_TITLE_INTERVALS=[1,10,25,50,100,300];
 const WAGER_UPGRADE=[.30,.27,.24,.20,.15,0];
@@ -108,7 +108,7 @@ function stageName(stage){return stage===CHALLENGERS?'Gym Leader':'Challenger '+
 function stageCap(gym,stage){return Math.min(1800,Math.round(GYMS[gym].cap*.58)+gym*26)-[60,40,20,0][stage]}
 function emptyIdle(){return {mode:'off',gym:0,due:0,battles:0,wins:0,earned:0,elapsed:0}}
 function emptyLeagueIdle(){return {active:false,due:0,battles:0,wins:0,earned:0,elapsed:0,instantFinals:true}}
-function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);if(next.tactics===undefined)next.tactics={...DEFAULT_TACTICS};if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
+function migrate(s){const {history:obsoleteMatchHistory,...current}=s;const next=clone(current);if(next.tactics===undefined)next.tactics={...DEFAULT_TACTICS};if(next.autoMatchup===undefined)next.autoMatchup=true;if(next.autoWager===undefined)next.autoWager=null;const oldCampaign=!Array.isArray(next.gymProgress)||next.gymProgress.length===ORIGINAL_GYMS;if(oldCampaign){next.legacyTitleThrough=next.legacyTitleThrough??(next.league?.titles??0);if(!Array.isArray(next.gymProgress)){next.gymProgress=GYMS.map(()=>0);next.legacyRebalance=true}else next.gymProgress=next.gymProgress.concat(Array(GYMS.length-ORIGINAL_GYMS).fill(0));if(next.leagueIdle?.active&&!leagueUnlocked(next)){next.leagueIdle.active=false;next.leagueIdle.due=0}}if(!next.idle)next.idle=emptyIdle();if(!next.league)next.league={stage:0,titles:0,wins:0,losses:0};if(!next.inventoryHistory)next.inventoryHistory=[];if(!next.mergeNotices)next.mergeNotices=[];if(next.autoMergeCount===undefined)next.autoMergeCount=0;if(next.noticeSeq===undefined)next.noticeSeq=next.autoMergeCount;if(!next.fusionReserve)next.fusionReserve=Array(6).fill(false);next.estate={...emptyEstate(),...next.estate};if(!next.leagueIdle)next.leagueIdle=emptyLeagueIdle();else if(next.leagueIdle.instantFinals!==true){if(next.leagueIdle.active&&leagueDuration(next.league.stage)===0)next.leagueIdle.due=Math.max(0,next.leagueIdle.due-LEAGUE_BATTLE_MS);next.leagueIdle.instantFinals=true;}if(next.league.rewardedTitles===undefined)next.league.rewardedTitles=0;if(next.league.shinyRewardedTitles===undefined)next.league.shinyRewardedTitles=0;if(!next.lastLeague&&next.last?.league)next.lastLeague=clone(next.last);if(!next.lastGym&&next.last&&!next.last.league&&!next.last.wager)next.lastGym=clone(next.last);if(!next.lastWager&&next.last?.wager)next.lastWager=clone(next.last);return next}
 function qualityWeight(f,min){return Math.exp(-(5-min)*.012*Math.max(0,strength(f)-35))}
 function weightedPick(s,items,weight){let r=random(s)*items.reduce((a,x)=>a+weight(x),0);for(const x of items){r-=weight(x);if(r<0)return x}return items.at(-1)}
 function affordablePool(catalog,slots,used,budget,shinyReserve,filter){
@@ -127,7 +127,7 @@ function trainedRating(v,b){return (v>100?v:b.brilliant?Math.max(120,v+30):clamp
 function attributes(f,b){return f.stats.map(v=>trainedRating(v,b))}
 function pitchStats(f,b){return f.pitch.map(v=>trainedRating(v,b))}
 function create(seed,catalog){
- const s={version:1,tactics:{...DEFAULT_TACTICS},autoWager:null,estate:emptyEstate(),inventoryHistory:[],mergeNotices:[],autoMergeCount:0,noticeSeq:0,fusionReserve:Array(6).fill(false),idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0,shinyRewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,last:null,starter:true};
+ const s={version:1,autoMatchup:true,tactics:{...DEFAULT_TACTICS},autoWager:null,estate:emptyEstate(),inventoryHistory:[],mergeNotices:[],autoMergeCount:0,noticeSeq:0,fusionReserve:Array(6).fill(false),idle:emptyIdle(),leagueIdle:emptyLeagueIdle(),league:{stage:0,titles:0,wins:0,losses:0,rewardedTitles:0,shinyRewardedTitles:0},rng:Number(seed)>>>0,bp:0,wins:0,losses:0,badges:[],gymProgress:GYMS.map(()=>0),collection:[],lineup:{},order:BAT.slice(),nextId:1,last:null,starter:true};
  const selected=new Set();let spent=0;
  for(let i=0;i<SLOTS.length;i++){
   const slot=SLOTS[i],pool=affordablePool(catalog,SLOTS.slice(i),selected,300-spent,5,f=>f.rarity<6),f=drawForm(s,pool,0),b=grant(s,f);
@@ -147,7 +147,7 @@ function grant(s,f){const b={id:String(s.nextId++),form:f.id,shiny:f.rarity<6&&r
 function validate(s,catalog,allowEmpty=false,allowOverCap=false){
  assert(s&&s.version===1&&Number.isInteger(s.rng)&&s.rng>=0&&s.rng<=4294967295,'Invalid save version or seed');
  assert(Number.isSafeInteger(s.bp)&&s.bp>=0&&Number.isInteger(s.wins)&&s.wins>=0&&Number.isInteger(s.losses)&&s.losses>=0,'Invalid progression');
- assert(Array.isArray(s.collection)&&Array.isArray(s.badges),'Invalid collection');assert(s.tactics===undefined||validTactics(s.tactics),'Invalid saved tactics');
+ assert(Array.isArray(s.collection)&&Array.isArray(s.badges),'Invalid collection');assert(s.tactics===undefined||validTactics(s.tactics),'Invalid saved tactics');assert(s.autoMatchup===undefined||typeof s.autoMatchup==='boolean','Invalid automatic matchup setting');
  assert(new Set(s.badges).size===s.badges.length&&s.badges.every(i=>Number.isInteger(i)&&i>=0&&i<GYMS.length),'Invalid badges');
  assert(!s.gymProgress||(Array.isArray(s.gymProgress)&&s.gymProgress.length===GYMS.length&&s.gymProgress.every(x=>Number.isInteger(x)&&x>=0&&x<STAGES)),'Invalid gym progression');
  if(s.idle){const i=s.idle;assert(['off','highest','farm','single'].includes(i.mode)&&Number.isInteger(i.gym)&&i.gym>=0&&i.gym<GYMS.length&&['due','battles','wins','earned','elapsed'].every(k=>Number.isSafeInteger(i[k])&&i[k]>=0),'Invalid idle state')}
@@ -453,14 +453,14 @@ function team(s,catalog){
 }
 // Position-player ability uses the hitting/fielding component, not pitching grades or rarity.
 function positionAbility(f){return [.12,.19,.19,.22,.15,.13].reduce((sum,v,i)=>sum+v*f.stats[i],0)}
-function benchCandidates(s,catalog,excludedId=null){
+function benchCandidates(s,catalog,excludedId=null,rate=positionAbility){
  const forms=index(catalog),active=new Set(Object.values(s.lineup)),people=new Set(s.collection.filter(b=>active.has(b.id)).map(b=>forms.get(b.form).person));
  const result=Object.fromEntries(POSITION_SLOTS.map(slot=>[slot,[]]));
  const ranked=[];
  for(const b of s.collection){
   const f=forms.get(b.form);
   if(active.has(b.id)||b.id===excludedId||people.has(f.person)||!POSITION_SLOTS.some(slot=>f.pos.includes(slot)))continue;
-  const player=ownedPlayer(f,b);ranked.push({player,ability:positionAbility(player)});
+  const player=ownedPlayer(f,b);ranked.push({player,ability:rate(player)});
  }
  ranked.sort((a,b)=>b.ability-a.ability||Number(a.player.owned)-Number(b.player.owned));
  // With nine slots, only the best nine distinct identities per slot can be
@@ -506,10 +506,81 @@ function batchRoster(s,catalog,batch){
  if(batch.dirty||batch.size!==s.collection.length){
   batch.owned=new Map(s.collection.map(b=>[b.id,b]));
   batch.ours=team(s,catalog);batch.bench=benchCandidates(s,catalog);
-  batch.size=s.collection.length;batch.dirty=false;
+  batch.size=s.collection.length;batch.dirty=false;batch.matchups=new Map();
  }
  return batch;
 }
+
+function setAutoMatchup(s,catalog,enabled){assert(typeof enabled==='boolean','Invalid matchup setting');const next=migrate(s);next.autoMatchup=enabled;validate(next,catalog,false,true);return next}
+function matchupPlan(enemy){
+ const offense={balanced:'motion',perimeter:'inside',rim:'threes',zone:'threes',double:'motion',press:'motion'}[enemy.defense]||'motion';
+ const defense={balanced:'balanced',perimeter:'perimeter',threes:'perimeter',inside:'rim',motion:'zone',isolation:'double',transition:'zone'}[enemy.offense]||'balanced';
+ return {offense,defense,focus:'auto',target:enemy.offense==='isolation'?enemy.focus:'auto'};
+}
+function matchupRating(p,t,slot){
+ const a=p.stats,b=p.pitch;
+ let value=positionAbility(p);
+ if(t.offense==='threes')value+=.48*b[3]+.12*a[4];
+ else if(t.offense==='inside')value+=.40*a[3]+.20*b[0];
+ else if(t.offense==='motion')value+=.32*a[4]+.22*b[2]+.12*b[3];
+ else if(t.offense==='transition')value+=.30*a[5]+.20*a[0]+.12*b[2];
+ if(t.defense==='perimeter')value+=.40*a[2]+.12*a[5];
+ else if(t.defense==='rim'||t.defense==='zone')value+=((slot==='C'||slot==='PF')?.48:.20)*b[1]+.20*b[0]+.12*a[2];
+ else if(t.defense==='double'||t.defense==='press')value+=.30*a[2]+.18*a[5]+.10*a[0];
+ return value;
+}
+function matchupRoster(s,catalog,enemy,excludedId=null){
+ const tactics=matchupPlan(enemy),cap=allowance(s),base=team(s,catalog),forms=index(catalog),rate=(p,k)=>matchupRating(p,tactics,k);
+ const pool=new Map();
+ for(const b of s.collection){if(b.id===excludedId)continue;const key=b.form+':'+Number(b.shiny)+':'+Number(!!b.brilliant);const old=pool.get(key);if(!old||(b.xp??0)>(old.xp??0))pool.set(key,b)}
+ const players=[...pool.values()].map(b=>ownedPlayer(forms.get(b.form),b));
+ // Bounded search: keep strong, cost-efficient and cheap candidates plus the known legal lineup.
+ const choices=SLOTS.map(k=>{
+  const all=players.filter(p=>p.pos.includes(k)).map(p=>({p,v:rate(p,k)}));
+  const ranked=all.slice().sort((a,b)=>b.v-a.v||a.p.cost-b.p.cost);
+  const efficient=all.slice().sort((a,b)=>(b.v-0.18*b.p.cost)-(a.v-0.18*a.p.cost));
+  const cheap=all.slice().sort((a,b)=>a.p.cost-b.p.cost||b.v-a.v);
+  const own=base[k];return [...new Map([...ranked.slice(0,18),...efficient.slice(0,12),...cheap.slice(0,8),{p:own,v:rate(own,k)}].filter(x=>x.p.owned!==excludedId).map(x=>[x.p.owned,x])).values()];
+ });
+ let beam=[{players:{},people:new Set(),cost:0,value:0}];
+ for(let i=0;i<SLOTS.length;i++){
+  const k=SLOTS[i],minRemaining=choices.slice(i+1).reduce((n,row)=>n+Math.min(...row.map(x=>x.p.cost)),0),next=[];
+  for(const entry of beam)for(const {p,v} of choices[i])if(!entry.people.has(p.person)&&entry.cost+p.cost+minRemaining<=cap){
+   next.push({players:{...entry.players,[k]:p},people:new Set([...entry.people,p.person]),cost:entry.cost+p.cost,value:entry.value+v});
+  }
+  next.sort((a,b)=>b.value-a.value||a.cost-b.cost);
+  // Retain a range of budgets to avoid spending all the allowance on early slots.
+  const buckets=new Map(),kept=[];
+  for(const x of next){const bucket=Math.floor(x.cost/25),count=buckets.get(bucket)||0;if(count>=4)continue;buckets.set(bucket,count+1);kept.push(x);if(kept.length>=80)break}
+  beam=kept;
+ }
+ const baseline={players:base,cost:SLOTS.reduce((n,k)=>n+base[k].cost,0),value:SLOTS.reduce((n,k)=>n+rate(base[k],k),0)};
+ const best=beam[0]&&beam[0].value>baseline.value?beam[0]:baseline;
+ const lineup=Object.fromEntries(SLOTS.map(k=>[k,best.players[k].owned]));
+ const bench=benchCandidates({...s,lineup},catalog,excludedId,p=>Math.max(...p.pos.map(k=>rate(p,k))));
+ return {ours:best.players,bench,tactics,teamCost:best.cost,automatic:true};
+}
+function matchRoster(s,catalog,batch,gym,stage=CHALLENGERS,excludedId=null){
+ const enemy=opponentTactics(gym,stage);
+ if(s.autoMatchup===false){
+  const r=excludedId===null?batchRoster(s,catalog,batch):{ours:team(s,catalog),bench:benchCandidates(s,catalog,excludedId)};
+  return {...r,tactics:s.tactics||DEFAULT_TACTICS,teamCost:SLOTS.reduce((n,k)=>n+r.ours[k].cost,0),automatic:false,enemy};
+ }
+ if(batch){
+  if(batch.dirty||batch.size!==s.collection.length||!batch.matchups){batchRoster(s,catalog,batch);batch.matchups=new Map()}
+  const key=gym+':'+stage+':'+allowance(s);
+  if(!batch.matchups.has(key))batch.matchups.set(key,matchupRoster(s,catalog,enemy,excludedId));
+  return {...batch.matchups.get(key),enemy};
+ }
+ return {...matchupRoster(s,catalog,enemy,excludedId),enemy};
+}
+function playMatch(s,roster,theirs,maxInnings){
+ const result=play(s,roster.ours,theirs,[BAT,s.order],maxInnings,roster.bench,roster.enemy,roster.tactics);
+ result.autoMatchup=roster.automatic;
+ result.startingFive=Object.fromEntries(SLOTS.map(k=>[k,{id:roster.ours[k].owned,name:roster.ours[k].name,year:roster.ours[k].year,cost:roster.ours[k].cost}]));
+ result.teamCost=roster.teamCost;return result;
+}
+
 function positionFatigueLimit(p){return 5+p.stats[0]/20}
 function positionFatigue(p,work){return Math.min(22,Math.max(0,work-positionFatigueLimit(p)*.65)*3)}
 function fatiguedPositionPlayer(p,work){
@@ -555,8 +626,8 @@ function opponent(s,catalog,gym,stage=CHALLENGERS){
  }
  cache.set(key,out);return out;
 }
-function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactics=DEFAULT_TACTICS){
- const teams=[{...away},{...home}],tactics=[awayTactics,s.tactics||DEFAULT_TACTICS],score=[0,0],shots=[0,0],logs=[],participants=new Set(),substitutions=[],entered=new Set(SLOTS.map(k=>home[k].person));let minutes=48;
+function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactics=DEFAULT_TACTICS,homeTactics=s.tactics||DEFAULT_TACTICS){
+ const teams=[{...away},{...home}],tactics=[awayTactics,homeTactics],score=[0,0],shots=[0,0],logs=[],participants=new Set(),substitutions=[],entered=new Set(SLOTS.map(k=>home[k].person));let minutes=48;
  const stats=[0,1].map(()=>({rim:0,mid:0,three:0,rimMade:0,midMade:0,threeMade:0,turnovers:0,offRebounds:0,blocks:0,doubles:0,assists:0,freeThrows:0,byPlayer:{}}));
  const emit=(m,msg)=>logs.push(m+"' · "+msg+" · "+score[0]+"–"+score[1]);
  const average=(team,fn)=>SLOTS.reduce((a,k)=>a+fn(team[k]),0)/5;
@@ -607,7 +678,7 @@ function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactic
   else {const reb=average(own,x=>x.pitch[0]),defReb=average(opp,x=>x.pitch[0]);if(random(s)<clamp(.21+(reb-defReb)*.003+(o==='inside'?.06:0)-(d==='zone'?.035:0),.05,.48)){T.offRebounds++;if(random(s)<.43){points(2);T.rim++;T.rimMade++;shots[side]++;line.attempts++}}}
  }
  function phase(m){
-  if(m===24){for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&positionAbility(b)+8>=positionAbility(p)-4){teams[1][k]=b;fresh[1][k]=m;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}focus=tactics.map((t,i)=>starSlot(teams[i],t.focus));targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target))}
+  if(m===24){for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&(homeTactics===s.tactics?positionAbility(b)+12>=positionAbility(p):matchupRating(b,homeTactics,k)+12>=matchupRating(p,homeTactics,k))){teams[1][k]=b;fresh[1][k]=m;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}focus=tactics.map((t,i)=>starSlot(teams[i],t.focus));targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target))}
   for(const side of [0,1]){possession(side,m);if(tactics[side].offense==='transition'&&random(s)<.065)possession(side,m)}
  }
  for(let q=1;q<=96;q++){phase(q/2);if(q%24===0)emit(q/2,'End of quarter '+q/24)}
@@ -633,9 +704,9 @@ function recordGymResult(next,catalog,gym,result,stage,teamCost){
 function battle(s,catalog,gym){return resolveGym(s,catalog,gym,null)}
 function resolveGym(s,catalog,gym,batch){
  assert(Number.isInteger(gym)&&gym>=0&&gym<GYMS.length,'Unknown gym');
- assert(gym===0||s.badges.includes(gym-1),'Defeat the previous gym first');const teamCost=batch?batch.teamCost:validate(s,catalog);
- const next=batch?s:migrate(s),stage=gymStage(next,gym),{ours,bench}=batchRoster(next,catalog,batch),theirs=opponent(next,catalog,gym,stage);
- const result=play(next,ours,theirs,[BAT,next.order],18,bench,opponentTactics(gym,stage)),progression=recordGymResult(next,catalog,gym,result,stage,teamCost);awardXP(next,result,batch);
+ assert(gym===0||s.badges.includes(gym-1),'Defeat the previous gym first');if(!batch)validate(s,catalog);
+ const next=batch?s:migrate(s),stage=gymStage(next,gym),roster=matchRoster(next,catalog,batch,gym,stage),theirs=opponent(next,catalog,gym,stage);
+ const result=playMatch(next,roster,theirs,18),progression=recordGymResult(next,catalog,gym,result,stage,roster.teamCost);awardXP(next,result,batch);
  next.last={...result,gym,stage,...progression,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastGym=clone(next.last);
  
@@ -729,7 +800,7 @@ function resolveDefense(s,catalog,batch){
  const next=batch?s:migrate(s),e=next.estate;assert(e.level&&e.defending,'Gym defense inactive');if(!batch)validate(next,catalog);
  // A rotating set of actual AI rosters from advanced gyms and League champions.
  const ceiling=Math.min(GYMS.length+LEAGUE.length-1,5+Math.floor(e.level*0.6)),floor=Math.max(0,ceiling-3),g=floor+Math.floor(random(next)*(ceiling-floor+1)),stage=g>=GYMS.length?CHALLENGERS:Math.floor(random(next)*STAGES);
- const theirs=opponent(next,catalog,g,stage),{ours,bench}=batchRoster(next,catalog,batch),result=play(next,ours,theirs,[BAT,next.order],9,bench,opponentTactics(g,stage));
+ const theirs=opponent(next,catalog,g,stage),roster=matchRoster(next,catalog,batch,g,stage),result=playMatch(next,roster,theirs,9);
  awardXP(next,result,batch);e.defenses++;if(result.won)e.wins++;else if(result.draw)e.draws++;else e.losses++;
  const reward=(result.won?100:result.draw?50:25)*e.level;e.earned+=reward;next.bp+=reward;
  next.lastDefense={...result,estate:true,gym:g<GYMS.length?g:GYMS.length-1,challenger:g<GYMS.length?GYMS[g].name:LEAGUE[g-GYMS.length].name,reward,prize:null};
@@ -815,8 +886,8 @@ function resolveLeague(s,catalog,automatic,batch){
  if(!batch)validate(s,catalog);const next=batch?s:migrate(s);
  assert(automatic?next.leagueIdle.active&&next.league.wins>=LEAGUE_AUTO_WINS:!next.leagueIdle.active,'Stop League auto-challenge before a manual match');
  assert(next.league.rewardedTitles===next.league.titles&&next.league.shinyRewardedTitles===next.league.titles,'Claim pending title rewards first');
- const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),{ours,bench}=batchRoster(next,catalog,batch);
- const result=play(next,ours,theirs,[BAT,next.order],18,bench,opponentTactics(GYMS.length+stage));awardXP(next,result,batch);let reward=leagueReward(stage,result),title=false,prizes=[];
+ const stage=next.league.stage,spec=LEAGUE[stage],theirs=opponent(next,catalog,GYMS.length+stage,CHALLENGERS),roster=matchRoster(next,catalog,batch,GYMS.length+stage);
+ const result=playMatch(next,roster,theirs,18);awardXP(next,result,batch);let reward=leagueReward(stage,result),title=false,prizes=[];
  if(result.won){
   next.wins++;next.league.wins++;
   if(stage===LEAGUE.length-1){title=true;next.league.titles++;next.league.stage=0;if(next.league.titles===1)reward+=15000;prizes=grantTitleRewards(next,catalog)}else next.league.stage++;
@@ -907,14 +978,14 @@ function autoWagerBatch(s,catalog,tier,limit=1){
 function wager(s,catalog,id,flickBonus=0){
  assert(s.badges.length>=4,'Wager battles unlock after four gyms');
  const b=wagerCandidates(s,catalog).find(x=>x.id===id);assert(b,'Wager requires a spare and comparable replacement; active roster protected');
- validate(s,catalog);const next=migrate(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),ours=team(next,catalog),theirs=opponent(next,catalog,gym);
- assert(Number.isInteger(flickBonus)&&flickBonus>=0&&flickBonus<=5,'Invalid free throw bonus');next.flickBonus=flickBonus;const result=play(next,ours,theirs,[BAT,next.order],18,benchCandidates(next,catalog,id),opponentTactics(gym));awardXP(next,result);let prize=null;
+ validate(s,catalog);const next=migrate(s),f=index(catalog).get(b.form),gym=Math.min(next.badges.length-1,GYMS.length-1),roster=matchRoster(next,catalog,null,gym,CHALLENGERS,id),theirs=opponent(next,catalog,gym);
+ assert(Number.isInteger(flickBonus)&&flickBonus>=0&&flickBonus<=5,'Invalid free throw bonus');next.flickBonus=flickBonus;const result=playMatch(next,roster,theirs,18);awardXP(next,result);let prize=null;
  if(result.won){next.wins++;prize=wagerPrize(next,catalog,f)}
  else if(!result.draw){next.losses++;next.collection=next.collection.filter(x=>x.id!==id)}
  next.last={...result,gym,reward:0,prize:prize?.id||null,wager:id,stakeTier:f.rarity,upgraded:!!prize&&index(catalog).get(prize.form).rarity>f.rarity,lost:!result.won&&!result.draw,opponent:Object.fromEntries(SLOTS.map(k=>[k,{name:theirs[k].name,year:theirs[k].year}]))};
  next.lastWager=clone(next.last);
  validate(next,catalog);return next;
 }
-const api={OFFENSE,DEFENSE,DEFAULT_TACTICS,setTactics,opponentTactics,leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
+const api={OFFENSE,DEFENSE,DEFAULT_TACTICS,setTactics,setAutoMatchup,matchupPlan,matchupRoster,opponentTactics,leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
 if(typeof module!=='undefined')module.exports=api;root.BasketMon=api;
 })(globalThis);

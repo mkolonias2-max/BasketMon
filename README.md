@@ -6,3 +6,5 @@ Seven offensive styles and six defensive schemes can be independently selected i
 
 ## v0.1.2 — Dream Team balance
 USA Dream Team 1992 fields five normal Mythicals with no automatic Shiny, Brilliant or training upgrades. Historical lineup and tactics unchanged, as are collectible card variants and other opponents. Regression test checks a competitive win rate against an ordinary Mythical lineup.
+
+Opponent-aware lineups are enabled by default and can be disabled from Lineup. Each battle selects a temporary affordable five, counter-plan and specialist-aware reserves without overwriting the manual lineup. Maximum player roster allowance: 2,000 (normal progression still applies).
