@@ -56,7 +56,7 @@ test('unused shiny and brilliant mythical sale protects starters and displayed b
  assert.deepEqual(r.state.lineup,s.lineup);assert.equal(M.mythicalVariantSalePlan(r.state,C).items.length,0);
 });
 test('cached auto matchup preserves seeded gym battle outcomes across ticks',()=>{
- const s=M.create(15,C);s.wins=10000;
+ const s=M.create(15,C);s.wins=10000;s.badges=[0];
  const q=M.beginIdle(s,C,'farm',0,1000),now=q.idle.due;
  const expected=M.battle(q,C,0),actual=M.tick(q,C,now,1).state;
  assert.deepEqual(actual.lastGym,expected.lastGym);assert.equal(actual.rng,expected.rng);
