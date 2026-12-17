@@ -464,6 +464,29 @@ function sellRarity(s,catalog,tier){
  validate(next,catalog,false,true);
  return {state:next,amount:plan.amount,count:plan.items.length,protectedCount:plan.protectedCount};
 }
+// Opt-in variant sale; preserve the exact starters and displayed automatic bench.
+function mythicalVariantSalePlan(s,catalog){
+ const forms=index(catalog),protectedIds=new Set(Object.values(s.lineup)),bench=benchCandidates(s,catalog);
+ for(const slot of SLOTS)for(const p of bench[slot])protectedIds.add(p.owned);
+ const items=[];let amount=0,protectedCount=0,shinies=0,brilliants=0;
+ for(const b of s.collection){
+  const f=forms.get(b.form);if(f.rarity!==5||(!b.shiny&&!b.brilliant))continue;
+  if(protectedIds.has(b.id)){protectedCount++;continue}
+  const bp=sellPrice(f,b);items.push({id:b.id,form:b.form,bp});amount+=bp;
+  if(b.brilliant)brilliants++;else shinies++;
+ }
+ return {items,amount,protectedCount,shinies,brilliants};
+}
+function sellMythicalVariants(s,catalog,expectedIds){
+ const plan=mythicalVariantSalePlan(s,catalog);
+ assert(plan.items.length,'No unused Shiny or Brilliant Mythicals');
+ assert(Array.isArray(expectedIds)&&expectedIds.length===plan.items.length&&expectedIds.every((id,i)=>id===plan.items[i].id),'Sale selection changed; review again');
+ const next=migrate(s),sold=new Set(expectedIds);
+ next.collection=next.collection.filter(b=>!sold.has(b.id));next.bp+=plan.amount;
+ next.inventoryHistory=plan.items.slice(-100).reverse().map(item=>({kind:'sale',...item})).concat(next.inventoryHistory).slice(0,100);
+ validate(next,catalog,false,true);
+ return {state:next,amount:plan.amount,count:plan.items.length,protectedCount:plan.protectedCount};
+}
 function assign(s,catalog,slot,id){
  assert(SLOTS.includes(slot),'Invalid position');const next=migrate(s);next.lineup[slot]=id;const before=validate(s,catalog,false,true),after=validate(next,catalog,false,true);assert(after<=allowance(next)||after<before,'Team exceeds roster allowance; choose a lower-cost replacement');return next;
 }
@@ -529,7 +552,7 @@ function batchRoster(s,catalog,batch){
  if(batch.dirty||batch.size!==s.collection.length){
   batch.owned=new Map(s.collection.map(b=>[b.id,b]));
   batch.ours=team(s,catalog);batch.bench=benchCandidates(s,catalog);
-  batch.size=s.collection.length;batch.dirty=false;batch.matchups=new Map();
+  batch.size=s.collection.length;batch.dirty=false;batch.matchups=new Map();batch.fingerprint=s.autoMatchup===false?null:matchupFingerprint(s);
  }
  return batch;
 }
@@ -551,6 +574,29 @@ function matchupRating(p,t,slot){
  else if(t.defense==='rim'||t.defense==='zone')value+=((slot==='C'||slot==='PF')?.48:.20)*b[1]+.20*b[0]+.12*a[2];
  else if(t.defense==='double'||t.defense==='press')value+=.30*a[2]+.18*a[5]+.10*a[0];
  return value;
+}
+// Reuse equivalent roster inputs, never match results or RNG.
+const matchupCaches=new WeakMap();
+function matchupFingerprint(s){
+ const representatives=new Map(),parts=[JSON.stringify(s.lineup)];
+ for(const b of s.collection){
+  const key=b.form+':'+Number(b.shiny)+':'+Number(!!b.brilliant);
+  const old=representatives.get(key);
+  if(!old||(b.xp??0)>(old.xp??0))representatives.set(key,b);
+  parts.push(JSON.stringify([b.id,b.form,b.shiny,!!b.brilliant,trainingBonus(b)]));
+ }
+ parts.push(JSON.stringify([...representatives.values()].map(b=>b.id)));
+ return parts.join('|');
+}
+function cachedMatchupRoster(s,catalog,enemy,fingerprint){
+ let cache=matchupCaches.get(catalog);
+ if(!cache||cache.fingerprint!==fingerprint){cache={fingerprint,plans:new Map()};matchupCaches.set(catalog,cache)}
+ const key=JSON.stringify([allowance(s),matchupPlan(enemy)]);
+ if(!cache.plans.has(key)){
+  if(cache.plans.size>=96)cache.plans.clear();
+  cache.plans.set(key,matchupRoster(s,catalog,enemy));
+ }
+ return cache.plans.get(key);
 }
 function matchupRoster(s,catalog,enemy,excludedId=null){
  const tactics=matchupPlan(enemy),cap=allowance(s),base=team(s,catalog),forms=index(catalog),rate=(p,k)=>matchupRating(p,tactics,k);
@@ -591,8 +637,8 @@ function matchRoster(s,catalog,batch,gym,stage=CHALLENGERS,excludedId=null){
  }
  if(batch){
   if(batch.dirty||batch.size!==s.collection.length||!batch.matchups){batchRoster(s,catalog,batch);batch.matchups=new Map()}
-  const key=gym+':'+stage+':'+allowance(s);
-  if(!batch.matchups.has(key))batch.matchups.set(key,matchupRoster(s,catalog,enemy,excludedId));
+  const key=JSON.stringify([allowance(s),matchupPlan(enemy)]);
+  if(!batch.matchups.has(key))batch.matchups.set(key,cachedMatchupRoster(s,catalog,enemy,batch.fingerprint));
   return {...batch.matchups.get(key),enemy};
  }
  return {...matchupRoster(s,catalog,enemy,excludedId),enemy};
@@ -663,9 +709,11 @@ function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactic
  emit(0,'You: '+OFFENSE[tactics[1].offense].name+' / '+DEFENSE[tactics[1].defense].name+'; opponent: '+OFFENSE[tactics[0].offense].name+' / '+DEFENSE[tactics[0].defense].name);
  for(const side of [0,1])if(tactics[side].defense==='double')emit(0,(side===1?'Your':'Opponent')+' double-team targets '+teams[1-side][targets[side]].name);
  const shotMix={balanced:[.45,.30,.25],perimeter:[.18,.43,.39],threes:[.15,.12,.73],inside:[.73,.19,.08],motion:[.43,.22,.35],isolation:[.42,.34,.24],transition:[.64,.15,.21]};
+ const summarize=team=>({passing:average(team,p=>p.stats[4]),handling:average(team,p=>p.pitch[2]),speed:average(team,p=>p.stats[5]),perimeter:average(team,p=>p.stats[2]),rim:.43*team.C.pitch[1]+.30*team.PF.pitch[1]+.27*average(team,p=>p.pitch[1]),reb:average(team,p=>p.pitch[0])});
+ let summaries=teams.map(summarize);
  function possession(side,m){
   const own=teams[side],opp=teams[1-side],o=tactics[side].offense,d=tactics[1-side].defense,T=stats[side],D=stats[1-side],target=targets[1-side];
-  const passing=average(own,p=>p.stats[4]),handling=average(own,p=>p.pitch[2]),speed=average(own,p=>p.stats[5]),oppSpeed=average(opp,p=>p.stats[5]),perimeter=average(opp,p=>p.stats[2]),rim=.43*opp.C.pitch[1]+.30*opp.PF.pitch[1]+.27*average(opp,p=>p.pitch[1]);
+  const {passing,handling,speed}=summaries[side],{speed:oppSpeed,perimeter,rim}=summaries[1-side];
   let turnover=.115+(perimeter-passing)*.0009+(60-handling)*.00065;
   if(d==='press')turnover+=.055+(oppSpeed-handling)*.0012;
   if(o==='transition')turnover+=.022+(60-speed)*.0006;
@@ -698,10 +746,10 @@ function play(s,home,away,orders=[BAT,BAT],maxInnings=18,homeBench={},awayTactic
   function points(n){score[side]+=n;line.points+=n}
   if(random(s)<(chance===0?0:clamp(chance,.08,.84))){T[key+'Made']++;points(type===2?3:2);if(o==='motion'||open||random(s)<.45)T.assists++;if(shots[side]%6===0||m>46)emit(m,p.name+(type===2?' hits a three!':type===0?' finishes at the rim!':' hits a jumper!'))}
   else if(type===0&&chance!==0&&random(s)<.15){for(let i=0;i<2;i++)if(random(s)<clamp(p.contact/100,.18,.98)){points(1);T.freeThrows++}}
-  else {const reb=average(own,x=>x.pitch[0]),defReb=average(opp,x=>x.pitch[0]);if(random(s)<clamp(.21+(reb-defReb)*.003+(o==='inside'?.06:0)-(d==='zone'?.035:0),.05,.48)){T.offRebounds++;if(random(s)<.43){points(2);T.rim++;T.rimMade++;shots[side]++;line.attempts++}}}
+  else {const reb=summaries[side].reb,defReb=summaries[1-side].reb;if(random(s)<clamp(.21+(reb-defReb)*.003+(o==='inside'?.06:0)-(d==='zone'?.035:0),.05,.48)){T.offRebounds++;if(random(s)<.43){points(2);T.rim++;T.rimMade++;shots[side]++;line.attempts++}}}
  }
  function phase(m){
-  if(m===24){for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&(homeTactics===s.tactics?positionAbility(b)+12>=positionAbility(p):matchupRating(b,homeTactics,k)+12>=matchupRating(p,homeTactics,k))){teams[1][k]=b;fresh[1][k]=m;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}focus=tactics.map((t,i)=>starSlot(teams[i],t.focus));targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target))}
+  if(m===24){for(const k of SLOTS){const p=teams[1][k],b=(homeBench[k]||[]).find(x=>!entered.has(x.person));if(b&&(homeTactics===s.tactics?positionAbility(b)+12>=positionAbility(p):matchupRating(b,homeTactics,k)+12>=matchupRating(p,homeTactics,k))){teams[1][k]=b;fresh[1][k]=m;entered.add(b.person);if(b.owned)participants.add(b.owned);substitutions.push({minute:m,slot:k,out:p.owned,in:b.owned});emit(m,b.name+' checks in')}}focus=tactics.map((t,i)=>starSlot(teams[i],t.focus));targets=tactics.map((t,i)=>starSlot(teams[1-i],t.target));summaries=teams.map(summarize)}
   for(const side of [0,1]){possession(side,m);if(tactics[side].offense==='transition'&&random(s)<.065)possession(side,m)}
  }
  for(let q=1;q<=96;q++){phase(q/2);if(q%24===0)emit(q/2,'End of quarter '+q/24)}
@@ -1013,6 +1061,6 @@ function wager(s,catalog,id,flickBonus=0){
  next.lastWager=clone(next.last);
  validate(next,catalog);return next;
 }
-const api={OFFENSE,DEFENSE,DEFAULT_TACTICS,setTactics,setAutoMatchup,matchupPlan,matchupRoster,opponentTactics,leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
+const api={OFFENSE,DEFENSE,DEFAULT_TACTICS,setTactics,setAutoMatchup,matchupPlan,matchupRoster,opponentTactics,leagueUnlocked,SHINY_DENOMINATOR,ORIGINAL_GYMS,BASE_MAX_ALLOWANCE,MAX_ALLOWANCE,ALLOWANCE_TITLES,leagueReward,SLOTS,BAT,RARITY,PRICES,GYMS,SHINY_COUNTS,BRILLIANT_COST_BONUS,MAX_ABILITY,setFusionReserve,shinyFusionPlan,shinyFusion,autoCandidates,planAutoMerge,settleAutoMerges,acknowledgeMerge,MAX_LEVEL,MAX_XP,abilityBand,trainedRating,SHINY_FACTORY_COST,SHINY_FACTORY_MS,SHINY_FACTORY_WEIGHTS,produceShiny,repairShinyDeadline,xpForLevel,levelOf,trainingBonus,awardXP,MAX_GYM_LEVEL,GYM_UPGRADE_COST,FACTORY_UPGRADE_COST,FACTORY_MS,estateUnlocked,maxAllowance,estateCommand,defenseDuration,factoryDuration,defenseBattle,produceBobblehead,TITLE_INTERVALS,WAGER_UPGRADE,LEAGUE_AUTO_WINS,LEAGUE_BATTLE_MS,leagueDuration,titleRewardTiers,grantTitleRewards,grantLeagueShinies,beginLeagueIdle,stopLeagueIdle,stopAllIdle,wagerPrize,MERGE_COUNTS,SELL_BP,duplicateCandidates,mergePreview,mergeBobbleheads,sellPrice,sellBobblehead,pageSalePlan,sellPage,raritySalePlan,sellRarity,mythicalVariantSalePlan,sellMythicalVariants,RUN_SECONDS,LEAGUE,OFFLINE_MS,highestGym,stageDuration,idleGym,beginIdle,stopIdle,restartIdle,tick,leagueBattle,FLOORS,PACK_WEIGHTS,CHALLENGERS,STAGES,strength,baseCost,qualityWeight,gymStage,stageName,stageCap,migrate,rebalanceLegacy,recordGymResult,opponent,allowance,cost,attributes,pitchStats,index,create,validate,PACK_QUANTITIES,openPack,openPacks,openBulkPacks,assign,setOrder,team,positionAbility,benchCandidates,positionFatigueLimit,positionFatigue,play,battle,wagerCandidates,randomWagerPools,randomWagerPlan,repeatWagerPlan,randomWager,repeatWager,AUTO_WAGER_MS,beginAutoWager,stopAutoWager,autoWagerBatch,wager};
 if(typeof module!=='undefined')module.exports=api;root.BasketMon=api;
 })(globalThis);

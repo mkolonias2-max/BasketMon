@@ -90,6 +90,10 @@ function raritySaleControls(){
  const plan=selected?M.raritySalePlan(state,C,Number(saleRarity)):null;
  return '<h2>Sell all by rarity</h2><p class="muted">Entire collection, across all pages and filters. Active starters, Shinies, Brilliants and GOATs are protected. Ordinary substitutes can be sold.</p><div class="row"><label>Rarity <select id="sale-rarity"><option value="" '+(!selected?'selected':'')+'>Select rarity</option>'+M.RARITY.map((name,tier)=>'<option value="'+tier+'" '+(saleRarity===String(tier)?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>'+button('sell-rarity','Sell all of selected rarity',plan?.items.length?'':'disabled')+'</div>'+(plan?'<p class="muted">'+money(plan.items.length)+' eligible · '+money(plan.amount)+' BP · '+money(plan.protectedCount)+' protected</p>':'');
 }
+function mythicalVariantSaleControls(){
+ const p=M.mythicalVariantSalePlan(state,C);
+ return '<h2>Sell unused Shiny / Brilliant Mythicals</h2><p class="muted">Across the entire collection. Starting five and all displayed automatic substitutes are protected. Other rarities and GOATs are not included.</p><p>'+money(p.shinies)+' Shiny · '+money(p.brilliants)+' Brilliant · '+money(p.amount)+' BP · '+money(p.protectedCount)+' protected</p>'+button('sell-mythical-variants','Sell all unused Shiny & Brilliant Mythicals',p.items.length?'':'disabled');
+}
 function collection(){
  const active=new Set(Object.values(state.lineup)),duplicates=duplicatePeople(state.collection,form);
  let items=state.collection.filter(b=>{const f=form(b);return (!collectionDuplicatesOnly||duplicates.has(f.person))&&(!collectionShinyOnly||b.shiny||b.brilliant)&&(!reservesOnly||!active.has(b.id))&&(positionFilter==='all'||f.pos.includes(positionFilter))&&(f.name+' '+f.year+' '+M.RARITY[f.rarity]+' '+f.pos.join(' ')+(b.shiny?' shiny':'')+(b.brilliant?' brilliant':'')).toLowerCase().includes(filter.toLowerCase())});
@@ -98,7 +102,7 @@ function collection(){
  page=Math.min(page,Math.max(0,Math.ceil(items.length/20)-1));
  const visible=items.slice(page*20,page*20+20),visibleIds=visible.map(b=>b.id),sale=M.pageSalePlan(state,C,visibleIds);
  const sellControl='<div class="row">'+button('sell-page','Sell all on this page','data-ids="'+esc(visibleIds.join(','))+'" '+(sale.items.length?'':'disabled'))+'<span class="muted">'+sale.items.length+' eligible · '+money(sale.amount)+' BP'+(sale.protectedCount?' · '+sale.protectedCount+' protected':'')+'</span></div>';
- app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+COLLECTION_SORTS.map(([x,label])=>'<option value="'+x+'" '+(sort===x?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Position <select id="collection-position"><option value="all" '+(positionFilter==='all'?'selected':'')+'>All positions</option>'+M.SLOTS.map(p=>'<option value="'+p+'" '+(positionFilter===p?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><label class="reserve-filter"><input type="checkbox" id="reserves-only" '+(reservesOnly?'checked':'')+'> Not in active lineup</label><label class="reserve-filter"><input type="checkbox" id="collection-duplicates-only" '+(collectionDuplicatesOnly?'checked':'')+'> Display only duplicates</label><label class="reserve-filter"><input type="checkbox" id="collection-shiny-only" '+(collectionShinyOnly?'checked':'')+'> Display only Shiny / Brilliant players</label><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+(sort==='position'?' · grouped by first eligible position':'')+'</p>'+sellControl+'<div class="panel" id="rarity-sale">'+raritySaleControls()+'</div><div class="collection">'+visible.map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
+ app.innerHTML='<h1>Collection</h1><div class="row"><label>Search <input id="search" value="'+esc(filter)+'" placeholder="Name, year, rarity"></label><label>Sort <select id="sort">'+COLLECTION_SORTS.map(([x,label])=>'<option value="'+x+'" '+(sort===x?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Position <select id="collection-position"><option value="all" '+(positionFilter==='all'?'selected':'')+'>All positions</option>'+M.SLOTS.map(p=>'<option value="'+p+'" '+(positionFilter===p?'selected':'')+'>'+p+'</option>').join('')+'</select></label>'+button('filter','Apply')+'</div><label class="reserve-filter"><input type="checkbox" id="reserves-only" '+(reservesOnly?'checked':'')+'> Not in active lineup</label><label class="reserve-filter"><input type="checkbox" id="collection-duplicates-only" '+(collectionDuplicatesOnly?'checked':'')+'> Display only duplicates</label><label class="reserve-filter"><input type="checkbox" id="collection-shiny-only" '+(collectionShinyOnly?'checked':'')+'> Display only Shiny / Brilliant players</label><p class="muted">'+items.length+' bobbleheads · page '+(page+1)+'/'+Math.max(1,Math.ceil(items.length/20))+(sort==='position'?' · grouped by first eligible position':'')+'</p>'+sellControl+'<div class="panel" id="rarity-sale">'+raritySaleControls()+'</div><div class="panel">'+mythicalVariantSaleControls()+'</div><div class="collection">'+visible.map(figure).join('')+'</div><div class="row">'+button('prev','Previous',page===0?'disabled':'')+button('next','Next',(page+1)*20>=items.length?'disabled':'')+'</div>';
 }
 function applyCollectionFilters(){
  filter=document.getElementById('search').value;sort=document.getElementById('sort').value;positionFilter=document.getElementById('collection-position').value;reservesOnly=document.getElementById('reserves-only').checked;collectionDuplicatesOnly=document.getElementById('collection-duplicates-only').checked;collectionShinyOnly=document.getElementById('collection-shiny-only').checked;page=0;render();
@@ -277,11 +281,11 @@ function pump(){
   const wasWagerActive=state.autoWager?.active;
   let next=state,more=mergeWork,changed=false,r={completed:0,gymCompleted:0,wagerCompleted:0,rewardCount:0,more:false};
   // Keep the existing 24-event merge cadence, but checkpoint several chunks together.
-  for(let i=0;i<8;i++){
+  for(let i=0;i<32;i++){
    const step=M.tick(next,C,now,24);
    if(step.state!==next||more){const m=M.settleAutoMerges(step.state,C);next=m.state;more=m.more;changed=true}
    r.completed+=step.completed;r.gymCompleted+=step.gymCompleted;r.wagerCompleted+=step.wagerCompleted;r.rewardCount+=step.rewardCount;r.more=step.more;
-   if(!r.more&&!more||performance.now()-started>=100)break;
+   if(!r.more&&!more||performance.now()-started>=300)break;
   }
   if(changed)checkpoint(next,more);
   catchingUp=r.more||more;
@@ -320,6 +324,14 @@ document.addEventListener('click',ev=>{
   if(!plan.items.length){render();throw Error('No eligible players of this rarity')}
   if(confirm('Permanently sell ALL '+money(plan.items.length)+' eligible '+M.RARITY[tier]+' bobbleheads across the entire collection for '+money(plan.amount)+' BP? Current filters and pages do not limit this sale. Active starters, Shinies and Brilliants are kept; ordinary substitutes may be sold.')){
    const r=M.sellRarity(state,C,tier);save(r.state);render();notify('Sold '+money(r.count)+' '+M.RARITY[tier]+' bobbleheads for '+money(r.amount)+' BP');
+  }
+ }
+ else if(a==='sell-mythical-variants'){
+  if(screen!=='Collection')throw Error('Open the collection first');
+  const p=M.mythicalVariantSalePlan(state,C);
+  if(!p.items.length){render();throw Error('No unused Shiny or Brilliant Mythicals')}
+  if(confirm('Permanently sell '+money(p.shinies)+' Shiny and '+money(p.brilliants)+' Brilliant Mythicals for '+money(p.amount)+' BP? Starting five and current five automatic substitutes are kept. All pages and filters are included.')){
+   const r=M.sellMythicalVariants(state,C,p.items.map(x=>x.id));checkpoint(r.state,mergeWork);render();notify('Sold '+money(r.count)+' variants for '+money(r.amount)+' BP');
   }
  }
  else if(a==='sell-page'){

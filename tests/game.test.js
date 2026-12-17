@@ -36,3 +36,30 @@ test('confirmed random and repeat wager use exact stake even after RNG changes',
  assert.throws(()=>M.randomWager(changed,C,1,plan.id),/no longer eligible/);
  assert.throws(()=>M.randomWager(changed,C,0,changed.lineup.PG),/no longer eligible/);
 });
+
+test('unused shiny and brilliant mythical sale protects starters and displayed bench',()=>{
+ const s=M.create(42,C);s.wins=10000;
+ const add=(f,shiny,brilliant=false)=>{const b={id:String(s.nextId++),form:f.id,shiny,brilliant,xp:0};s.collection.push(b);return b};
+ const myth=C.filter(f=>f.rarity===5);
+ for(let i=0;i<20;i++)add(myth[i%myth.length],true,i%2===0);
+ const normal=add(myth[0],false),other=add(C.find(f=>f.rarity===4),true),goat=add(C.find(f=>f.rarity===6),false);
+ const first=Object.values(s.lineup),bench=M.benchCandidates(s,C),protectedIds=new Set([...first,...M.SLOTS.flatMap(k=>bench[k].map(p=>p.owned))]);
+ const p=M.mythicalVariantSalePlan(s,C);
+ assert.ok(p.shinies>0&&p.brilliants>0);
+ assert.equal(p.amount,p.shinies*20000+p.brilliants*200000);
+ assert.ok(p.items.every(x=>!protectedIds.has(x.id)));
+ assert.throws(()=>M.sellMythicalVariants(s,C,[]));
+ const r=M.sellMythicalVariants(s,C,p.items.map(x=>x.id));
+ assert.equal(r.state.bp,s.bp+p.amount);
+ for(const id of [...protectedIds,normal.id,other.id,goat.id])assert.ok(r.state.collection.some(b=>b.id===id));
+ for(const item of p.items)assert.ok(!r.state.collection.some(b=>b.id===item.id));
+ assert.deepEqual(r.state.lineup,s.lineup);assert.equal(M.mythicalVariantSalePlan(r.state,C).items.length,0);
+});
+test('cached auto matchup preserves seeded gym battle outcomes across ticks',()=>{
+ const s=M.create(15,C);s.wins=10000;
+ const q=M.beginIdle(s,C,'farm',0,1000),now=q.idle.due;
+ const expected=M.battle(q,C,0),actual=M.tick(q,C,now,1).state;
+ assert.deepEqual(actual.lastGym,expected.lastGym);assert.equal(actual.rng,expected.rng);
+ const b=M.battle(actual,C,0),a=M.tick(actual,C,actual.idle.due,1).state;
+ assert.deepEqual(a.lastGym,b.lastGym);assert.equal(a.rng,b.rng);
+});
